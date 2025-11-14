@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EpiSim-R: Gamified Learning</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .font-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        /* Custom scrollbar for a more modern look */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; /* gray-100 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8; /* gray-400 */
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b; /* gray-500 */
+        }
+        /* Style for the fake console output */
+        #console-output.error {
+            color: #ef4444; /* red-500 */
+        }
+        #console-output.success {
+            color: #22c55e; /* green-500 */
+        }
+        /* Simple table styling for data view */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .data-table th, .data-table td {
+            border: 1px solid #e2e8f0;
+            padding: 8px 12px;
+            text-align: left;
+            font-size: 0.875rem;
+        }
+        .data-table th {
+            background-color: #f8fafc;
+            font-weight: 600;
+        }
+        .data-table tr:nth-child(even) {
+            background-color: #f1f5f9;
+        }
+        /* Loading Spinner */
+        .spinner {
+            width: 24px;
+            height: 24px;
+            border: 3px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #3b82f6; /* blue-500 */
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-900 flex h-screen overflow-hidden">
+
+    <!-- Modal for User Name -->
+    <div id="user-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-lg shadow-2xl w-full max-w-md text-center">
+            <h2 class="text-2xl font-bold mb-4 text-blue-700">Welcome to EpiSim-R</h2>
+            <p class="text-gray-600 mb-6">Enter your name to begin your career as a Public Health Analyst.</p>
+            <div class="flex flex-col items-start">
+                <label for="user-name-input" class="text-sm font-medium text-gray-700 mb-1">Your Name (e.g., Dr. Smith)</label>
+                <input type="text" id="user-name-input" placeholder="e.g., Dr. Anya" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <button id="start-button" class="mt-6 w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition duration-300 transform hover:scale-105">
+                Start Simulation
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal for API Key -->
+    <div id="api-key-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-lg shadow-2xl w-full max-w-md">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-blue-700">Gemini API Settings</h2>
+                <button id="api-close-button" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <p class="text-gray-600 mb-6">Please enter your Google Gemini API key to enable AI-powered features. Your key is stored only in your browser and never sent to our servers.</p>
+            <div class="flex flex-col items-start">
+                <label for="api-key-input" class="text-sm font-medium text-gray-700 mb-1">API Key</label>
+                <input type="password" id="api-key-input" placeholder="Enter your API key" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <p id="api-key-status" class="text-sm text-green-600 mt-2 hidden"></p>
+            <button id="api-save-button" class="mt-6 w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition duration-300 transform hover:scale-105">
+                Save Key
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal for Notifications -->
+    <div id="notification-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-lg shadow-2xl w-full max-w-sm text-center">
+            <h2 id="notification-title" class="text-2xl font-bold mb-4 text-blue-700"></h2>
+            <p id="notification-message" class="text-gray-600 mb-6"></p>
+            <button id="notification-close-button" class="mt-4 w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition duration-300">
+                OK
+            </button>
+        </div>
+    </div>
+
+    <!-- Left Navigation: Modules & Profile -->
+    <nav class="w-72 bg-white h-screen flex flex-col shadow-lg flex-shrink-0">
+        <!-- Profile Section -->
+        <div class="p-5 border-b border-gray-200">
+            <h3 id="user-name-display" class="text-xl font-bold text-blue-800"></h3>
+            <div class="mt-3">
+                <div class="flex justify-between text-sm font-medium text-gray-600 mb-1">
+                    <span id="user-level-display"></span>
+                    <span id="user-xp-display"></span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="xp-bar" class="bg-green-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module Navigation -->
+        <div class="flex-grow p-4 overflow-y-auto">
+            <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Curriculum</h4>
+            <ul id="module-nav-list" class="space-y-2">
+                <!-- Modules will be dynamically inserted here -->
+            </ul>
+        </div>
+        
+        <div class="p-4 border-t border-gray-200 flex justify-between items-center">
+            <span class="text-xs text-gray-400">EpiSim-R v1.0</span>
+            <button id="settings-button" class="text-gray-400 hover:text-gray-600" title="API Settings">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            </button>
+                <!-- Modules will be dynamically inserted here -->
+            </ul>
+        </div>
+        
+        <div class="p-4 border-t border-gray-200 flex justify-between items-center">
+            <span class="text-xs text-gray-400">EpiSim-R v1.0</span>
+            <button id="settings-button" class="text-gray-400 hover:text-gray-600" title="API Settings">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col p-6 overflow-hidden">
+        <!-- Header -->
+        <div class="flex-shrink-0 mb-4">
+            <h1 id="lesson-title" class="text-3xl font-bold text-gray-800"></h1>
+            <p id="lesson-module" class="text-lg text-blue-600 font-medium"></p>
+        </div>
+
+        <!-- Content & Console Split -->
+        <div class="flex-1 flex flex-col lg:flex-row lg:space-x-6 overflow-hidden">
+            
+            <!-- Left: Lesson Content & Console -->
+            <div class="lg:w-2/3 flex flex-col overflow-hidden">
+                <!-- Lesson Content -->
+                <div id="lesson-content-wrapper" class="bg-white rounded-lg shadow-md p-6 flex-grow overflow-y-auto">
+                    <!-- Narrative Box -->
+                    <div id="narrative-box" class="hidden bg-blue-50 border-l-4 border-blue-500 text-blue-800 p-4 rounded-md mb-6 shadow">
+                        <h3 class="font-bold text-lg mb-2">CASE FILE</h3>
+                        <div id="narrative-content" class="prose"></div>
+                    </div>
+                    
+                    <!-- Learning Content -->
+                    <div id="learn-content" class="prose prose-lg max-w-none">
+                        <!-- Learning text will be inserted here -->
+                    </div>
+
+                    <!-- Challenge Prompt -->
+                    <div id="challenge-box" class="hidden bg-yellow-50 border-l-4 border-yellow-500 text-yellow-800 p-4 rounded-md mb-6 shadow">
+                        <h3 class="font-bold text-lg mb-2">TASK</h3>
+                        <div id="challenge-prompt" class="prose"></div>
+                    </div>
+
+                    <!-- Next Button -->
+                    <button id="next-lesson-button" class="hidden mt-6 bg-green-600 text-white font-bold py-2 px-6 rounded-lg hover:bg-green-700 transition duration-300 transform hover:scale-105">
+                        Continue &rarr;
+                    </button>
+                </div>
+
+                <!-- Fake R Console -->
+                <div id="console-wrapper" class="flex-shrink-0 flex flex-col bg-gray-900 rounded-lg shadow-2xl mt-4 overflow-hidden" style="height: 300px;">
+                    <div class="flex-shrink-0 p-3 bg-gray-800 border-b border-gray-700 flex justify-between items-center">
+                        <h3 class="text-sm font-semibold text-gray-300">R CONSOLE (SIMULATED)</h3>
+                        <button id="run-code-button" class="bg-blue-600 text-white font-medium py-1 px-4 rounded-md text-sm hover:bg-blue-700 active:bg-blue-800 transition duration-150">
+                            Run Code
+                        </button>
+                    </div>
+                    <textarea id="console-input" class="w-full flex-1 bg-gray-900 text-green-400 p-4 font-mono text-sm resize-none focus:outline-none" placeholder="> Type your R code here..."></textarea>
+                </div>
+            </div>
+
+            <!-- Right: Output, Data, Hints -->
+            <div class="lg:w-1/3 flex flex-col bg-white rounded-lg shadow-md overflow-hidden mt-6 lg:mt-0">
+                <!-- Tabs -->
+                <div class="flex-shrink-0 border-b border-gray-200">
+                    <nav id="tabs" class="flex space-x-1 p-2 bg-gray-50 rounded-t-lg">
+                        <button data-tab="output" class="tab-button active flex-1 py-2 px-4 text-sm font-medium rounded-md text-blue-700 bg-white shadow-sm">Output</button>
+                        <button data-tab="data" class="tab-button flex-1 py-2 px-4 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100">Data</button>
+                        <button data-tab="hints" class="tab-button flex-1 py-2 px-4 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100">Hint</button>
+                    </nav>
+                </div>
+                
+                <!-- Tab Panels -->
+                <div class="flex-1 p-4 overflow-y-auto">
+                    <!-- Output Panel -->
+                    <div id="tab-panel-output" class="tab-panel">
+                        <pre id="console-output" class="font-mono text-sm text-gray-800 whitespace-pre-wrap break-words"></pre>
+                        <button id="explain-output-button" class="hidden mt-4 bg-purple-600 text-white font-medium py-2 px-4 rounded-lg text-sm hover:bg-purple-700 transition duration-300">
+                            ✨ Explain This Output
+                        </button>
+                        <div id="output-explanation" class="mt-4 p-4 bg-purple-50 border-l-4 border-purple-400 text-purple-800 rounded-md prose hidden"></div>
+                    </div>
+                    <!-- Data Panel -->
+                    <div id="tab-panel-data" class="tab-panel hidden">
+                        <h4 class="text-lg font-semibold mb-2" id="data-title"></h4>
+                        <div id="data-view" class="overflow-x-auto"></div>
+                    </div>
+                    <!-- Hints Panel -->
+                    <div id="tab-panel-hints" class="tab-panel hidden">
+                        <button id="ask-hint-button" class="bg-indigo-600 text-white font-medium py-2 px-4 rounded-lg text-sm hover:bg-indigo-700 transition duration-300">
+                            ✨ Ask a Senior Analyst...
+                        </button>
+                        <div id="hint-content" class="mt-4 p-4 bg-indigo-50 border-l-4 border-indigo-400 text-indigo-800 rounded-md prose hidden"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script type="module">
+        // --- DATABASE: CURRICULUM & DATA ---
+
+        const datasets = {
+            anytownPicnic: [
+                { id: 1, ate_salad: 'yes', ill: 'yes' },
+                { id: 2, ate_salad: 'yes', ill: 'yes' },
+                { id: 3, ate_salad: 'yes', ill: 'yes' },
+                { id: 4, ate_salad: 'yes', ill: 'yes' },
+                { id: 5, ate_salad: 'yes', ill: 'yes' },
+                { id: 6, ate_salad: 'yes', ill: 'no' },
+                { id: 7, ate_salad: 'yes', ill: 'no' },
+                { id: 8, ate_salad: 'no', ill: 'yes' },
+                { id: 9, ate_salad: 'no', ill: 'yes' },
+                { id: 10, ate_salad: 'no', ill: 'no' },
+                { id: 11, ate_salad: 'no', ill: 'no' },
+                { id: 12, ate_salad: 'no', ill: 'no' },
+                { id: 13, ate_salad: 'no', ill: 'no' },
+                { id: 14, ate_salad: 'no', ill: 'no' },
+                { id: 15, ate_salad: 'yes', ill: 'yes' },
+            ],
+            cityA_flu: [
+                { week: 1, cases: 5, population: 10000 },
+                { week: 2, cases: 8, population: 10000 },
+                { week: 3, cases: 15, population: 10000 },
+                { week: 4, cases: 22, population: 10000 },
+            ]
+        };
+
+        const curriculum = [
+            {
+                id: "m1",
+                title: "Module 1: R Basics",
+                minXP: 0,
+                lessons: [
+                    {
+                        id: "m1-l1",
+                        title: "Your First Day",
+                        type: "narrative",
+                        xp: 10,
+                        content: `
+                            <p>Welcome to the Public Health Unit, Analyst. We're glad to have you.</p>
+                            <p>Our main tool here is <strong>R</strong>. It's powerful, but it has a bit of a learning curve. Your first set of tasks is to get familiar with the R console.</p>
+                            <p>Let's start with the basics.</p>
+                        `
+                    },
+                    {
+                        id: "m1-l2",
+                        title: "What is R?",
+                        type: "learn",
+                        xp: 20,
+                        content: `
+                            <p><strong>R</strong> is a programming language and environment for statistical computing and graphics. In epidemiology, we use it for everything from cleaning data to modeling complex outbreaks.</p>
+                            <p>You interact with R by typing commands into the <strong>console</strong> (the black box below) and pressing 'Run Code'.</p>
+                            <p>R can work as a simple calculator. Try this in the console (you don't need to type it, just move to the next lesson):</p>
+                            <pre class="bg-gray-200 p-2 rounded"><code>> 5 + 5</code></pre>
+                            <p>R would print:</p>
+                            <pre class="bg-gray-200 p-2 rounded"><code>[1] 10</code></pre>
+                            <p>The <code>[1]</code> just indicates that this is the first element of the output.</p>
+                        `
+                    },
+                    {
+                        id: "m1-l3",
+                        title: "Challenge: Variables",
+                        type: "challenge",
+                        xp: 50,
+                        prompt: `<p>A report just landed on your desk. We have <strong>145 new cases</strong> of 'Disease X'.</p>
+                                 <p>In R, we store values in <strong>variables</strong> using the assignment operator <code><-</code>.</p>
+                                 <p><strong>Task:</strong> Create a variable named <code>new_cases</code> and assign the value <code>145</code> to it.</p>`,
+                        hint: "The format is `variable_name <- value`. Make sure you spell `new_cases` correctly.",
+                        correctCode: ["new_cases <- 145", "new_cases = 145"],
+                        fakeOutput: `> new_cases <- 145`,
+                        fakeError: `Oops, that doesn't look right. Did you use the assignment operator '<-'? Example: x <- 10`
+                    },
+                    {
+                        id: "m1-l4",
+                        title: "Challenge: Vectors",
+                        type: "challenge",
+                        xp: 50,
+                        prompt: `<p>Good. Now, we've received case counts for the last 3 weeks: <strong>25, 42, 37</strong>.</p>
+                                 <p>To store multiple values, R uses <strong>vectors</strong>. We create them with the <code>c()</code> function (which stands for 'combine').</p>
+                                 <p><strong>Task:</strong> Create a vector named <code>week_counts</code> containing the numbers 25, 42, and 37, in that order.</p>`,
+                        hint: "Use the format `variable_name <- c(num1, num2, num3)`. Don't forget the commas!",
+                        correctCode: ["week_counts <- c(25, 42, 37)", "week_counts = c(25, 42, 37)"],
+                        fakeOutput: `> week_counts <- c(25, 42, 37)\n> week_counts\n[1] 25 42 37`,
+                        fakeError: `Not quite. Remember to use c() to combine the numbers. Example: my_vector <- c(1, 2, 3)`
+                    }
+                ]
+            },
+            {
+                id: "m2",
+                title: "Module 2: First Case",
+                minXP: 100, // User must have at least 100 XP
+                lessons: [
+                    {
+                        id: "m2-l1",
+                        title: "Case File: Anytown Picnic",
+                        type: "narrative",
+                        xp: 20,
+                        content: `
+                            <p>Alright, Analyst, we have our first small-scale situation. There was a company picnic in Anytown, and several attendees have reported gastrointestinal illness.</p>
+                            <p>We've collected some preliminary data from 15 attendees. The data is now available in your 'Data' tab. We've (simulated) loading it into a <strong>data frame</strong> (R's version of a spreadsheet) called <code>picnic_data</code>.</p>
+                            <p>Take a look at the data. It has 3 columns: <code>id</code>, <code>ate_salad</code> ('yes' or 'no'), and <code>ill</code> ('yes' or 'no').</p>
+                        `,
+                        dataset: datasets.anytownPicnic,
+                        dataTitle: "picnic_data"
+                    },
+                    {
+                        id: "m2-l2",
+                        title: "Challenge: Inspect Data",
+                        type: "challenge",
+                        xp: 50,
+                        prompt: `<p>When you get a new data frame, the first step is always to inspect it.</p>
+                                 <p>The <code>head()</code> function in R shows you the first 6 rows of a data frame.</p>
+                                 <p><strong>Task:</strong> Use the <code>head()</code> function to look at the <code>picnic_data</code>.</p>`,
+                        hint: "The format is `function_name(data_frame_name)`. Remember, our data frame is called `picnic_data`.",
+                        dataset: datasets.anytownPicnic,
+                        dataTitle: "picnic_data",
+                        correctCode: ["head(picnic_data)"],
+                        fakeOutput: `> head(picnic_data)
+  id ate_salad ill
+1  1       yes yes
+2  2       yes yes
+3  3       yes yes
+4  4       yes yes
+5  5       yes yes
+6  6       yes  no`,
+                        fakeError: `Error: object 'picnic_data' not found. Did you spell it correctly?`
+                    },
+                    {
+                        id: "m2-l3",
+                        title: "Challenge: Summarize Data",
+                        type: "challenge",
+                        xp: 75,
+                        prompt: `<p>Good. Now let's get a quick overview of the whole dataset.</p>
+                                 <p>The <code>summary()</code> function gives you a basic summary of each column.</p>
+                                 <p><strong>Task:</strong> Use the <code>summary()</code> function on <code>picnic_data</code>.</p>`,
+                        hint: "Just like `head()`, the format is `summary(picnic_data)`.",
+                        dataset: datasets.anytownPicnic,
+                        dataTitle: "picnic_data",
+                        correctCode: ["summary(picnic_data)"],
+                        fakeOutput: `> summary(picnic_data)
+       id         ate_salad     ill       
+ Min.   : 1.00   no :7        no :6       
+ 1st Qu.: 4.50   yes:8        yes:9       
+ Median : 8.00                            
+ Mean   : 8.00                            
+ 3rd Qu.:11.50                            
+ Max.   :15.00`,
+                        fakeError: `Hmm, that's not it. Are you using the summary() function correctly?`
+                    }
+                ]
+            },
+            {
+                id: "m3",
+                title: "Module 3: 2x2 Tables",
+                minXP: 250,
+                lessons: [
+                    {
+                        id: "m3-l1",
+                        title: "Creating a 2x2 Table",
+                        type: "learn",
+                        xp: 30,
+                        content: `
+                            <p>The <strong>2x2 table</strong> (or contingency table) is the most fundamental tool in epidemiology. It helps us see the relationship between an exposure (e.g., 'ate salad') and an outcome (e.g., 'got ill').</p>
+                            <p>In R, the easiest way to create one is with the <code>table()</code> function.</p>
+                            <p>To access a specific column in a data frame, we use the <code>$</code> operator. For example: <code>picnic_data$ill</code>.</p>
+                            <p>The format to create a 2x2 table is:</p>
+                            <pre class="bg-gray-200 p-2 rounded"><code>> table(data$exposure_column, data$outcome_column)</code></pre>
+                            <p>Traditionally, we put the exposure first and the outcome second.</p>
+                        `
+                    },
+                    {
+                        id: "m3-l2",
+                        title: "Challenge: Make a 2x2 Table",
+                        type: "challenge",
+                        xp: 100,
+                        prompt: `<p>Let's analyze the picnic data.</p>
+                                 <p><strong>Task:</strong> Create a 2x2 table showing the relationship between <code>ate_salad</code> (exposure) and <code>ill</code> (outcome) from the <code>picnic_data</code> data frame.</p>`,
+                        hint: "Use `table(picnic_data$ate_salad, picnic_data$ill)`. The order matters!",
+                        dataset: datasets.anytownPicnic,
+                        dataTitle: "picnic_data",
+                        correctCode: ["table(picnic_data$ate_salad, picnic_data$ill)"],
+                        fakeOutput: `> table(picnic_data$ate_salad, picnic_data$ill)
+     
+      no yes
+  no   5   2
+  yes  2   6`,
+                        fakeError: `Not quite. Remember to use the $ operator to access the columns. Example: data$column`
+                    },
+                    {
+                        id: "m3-l3",
+                        title: "Analyzing the Table",
+                        type: "narrative",
+                        xp: 20,
+                        content: `
+                            <p>Great job. Here's your table:</p>
+                            <pre class="bg-gray-200 p-2 rounded"><code>
+      no yes
+  no   5   2
+  yes  2   6
+                            </code></pre>
+                            <p>Let's read this:</p>
+                            <ul>
+                                <li><strong>Ate salad (yes) & Got ill (yes):</strong> 6 people</li>
+                                <li><strong>Ate salad (yes) & Did NOT get ill (no):</strong> 2 people</li>
+                                <li><strong>Did NOT eat salad (no) & Got ill (yes):</strong> 2 people</li>
+                                <li><strong>Did NOT eat salad (no) & Did NOT get ill (no):</strong> 5 people</li>
+                            </ul>
+                            <p>This table is the foundation for calculating measures of association, like an Odds Ratio, which we'll do in the next module.</p>
+                        `,
+                    }
+                ]
+            },
+            {
+                id: "m4",
+                title: "Module 4: Measures of Association",
+                minXP: 400, // Locked
+                lessons: [
+                    {
+                        id: "m4-l1",
+                        title: "Odds Ratio",
+                        type: "learn",
+                        xp: 0,
+                        content: "<p>Coming soon... Complete Module 3 to unlock.</p>"
+                    }
+                ]
+            }
+        ];
+        
+        // --- APPLICATION STATE ---
+        const appState = {
+            userName: "Analyst",
+            userXP: 0,
+            userLevel: 1,
+            xpToNextLevel: 100,
+            currentModuleIndex: 0,
+            currentLessonIndex: 0,
+            completedLessons: new Set(),
+            apiKey: null,
+            isApiCallLoading: false,
+        };
+
+        // --- DOM ELEMENTS ---
+        const dom = {
+            userModal: document.getElementById('user-modal'),
+            userNameInput: document.getElementById('user-name-input'),
+            startButton: document.getElementById('start-button'),
+            // API Modal
+            apiModal: document.getElementById('api-key-modal'),
+            apiInput: document.getElementById('api-key-input'),
+            apiSaveButton: document.getElementById('api-save-button'),
+            apiCloseButton: document.getElementById('api-close-button'),
+            apiKeyStatus: document.getElementById('api-key-status'),
+            settingsButton: document.getElementById('settings-button'),
+            // Notification Modal
+            notificationModal: document.getElementById('notification-modal'),
+            notificationTitle: document.getElementById('notification-title'),
+            notificationMessage: document.getElementById('notification-message'),
+            notificationCloseButton: document.getElementById('notification-close-button'),
+            // Profile
+            userNameDisplay: document.getElementById('user-name-display'),
+            userLevelDisplay: document.getElementById('user-level-display'),
+            userXpDisplay: document.getElementById('user-xp-display'),
+            xpBar: document.getElementById('xp-bar'),
+            moduleNavList: document.getElementById('module-nav-list'),
+            lessonTitle: document.getElementById('lesson-title'),
+            lessonModule: document.getElementById('lesson-module'),
+            narrativeBox: document.getElementById('narrative-box'),
+            narrativeContent: document.getElementById('narrative-content'),
+            learnContent: document.getElementById('learn-content'),
+            challengeBox: document.getElementById('challenge-box'),
+            challengePrompt: document.getElementById('challenge-prompt'),
+            nextLessonButton: document.getElementById('next-lesson-button'),
+            consoleWrapper: document.getElementById('console-wrapper'),
+            consoleInput: document.getElementById('console-input'),
+            runCodeButton: document.getElementById('run-code-button'),
+            tabs: document.getElementById('tabs'),
+            tabPanels: {
+                output: document.getElementById('tab-panel-output'),
+                data: document.getElementById('tab-panel-data'),
+                hints: document.getElementById('tab-panel-hints'),
+            },
+            consoleOutput: document.getElementById('console-output'),
+            dataTitle: document.getElementById('data-title'),
+            dataView: document.getElementById('data-view'),
+            // Gemini Features
+            hintContent: document.getElementById('hint-content'),
+            askHintButton: document.getElementById('ask-hint-button'),
+            explainOutputButton: document.getElementById('explain-output-button'),
+            outputExplanation: document.getElementById('output-explanation'),
+        };
+
+        // --- CORE LOGIC ---
+
+        function init() {
+            // Add event listeners
+            dom.startButton.onclick = startGame;
+            dom.runCodeButton.onclick = handleRunCode;
+            dom.nextLessonButton.onclick = handleNextLesson;
+            
+            // API Modal Listeners
+            dom.settingsButton.onclick = openApiModal;
+            dom.apiCloseButton.onclick = closeApiModal;
+            dom.apiSaveButton.onclick = saveApiKey;
+
+            // Notification Modal Listener
+            dom.notificationCloseButton.onclick = closeNotificationModal;
+
+            // Gemini Feature Listeners
+            dom.askHintButton.onclick = handleAskForHint;
+            dom.explainOutputButton.onclick = handleExplainOutput;
+            
+            // Tab switching logic
+            dom.tabs.addEventListener('click', (e) => {
+                const button = e.target.closest('.tab-button');
+                if (!button) return;
+
+                const tab = button.dataset.tab;
+
+                // Update button styles
+                dom.tabs.querySelectorAll('.tab-button').forEach(btn => {
+                    if (btn.dataset.tab === tab) {
+                        btn.classList.add('active', 'bg-white', 'text-blue-700', 'shadow-sm');
+                        btn.classList.remove('text-gray-500', 'hover:text-gray-700', 'hover:bg-gray-100');
+                    } else {
+                        btn.classList.remove('active', 'bg-white', 'text-blue-700', 'shadow-sm');
+                        btn.classList.add('text-gray-500', 'hover:text-gray-700', 'hover:bg-gray-100');
+                    }
+                });
+
+                // Show/hide panels
+                Object.values(dom.tabPanels).forEach(panel => panel.classList.add('hidden'));
+                if (dom.tabPanels[tab]) {
+                    dom.tabPanels[tab].classList.remove('hidden');
+                }
+            });
+            
+            // Allow Enter key to submit in modal
+            dom.userNameInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    startGame();
+                }
+            });
+        }
+        
+        function startGame() {
+            const name = dom.userNameInput.value.trim();
+            if (name) {
+                appState.userName = name;
+                dom.userModal.classList.add('hidden');
+                
+                // Initial render
+                renderProfile();
+                renderModuleNav();
+                loadLesson(0, 0);
+            }
+        }
+
+        function openApiModal() {
+            dom.apiInput.value = appState.apiKey || '';
+            dom.apiKeyStatus.classList.add('hidden');
+            dom.apiModal.classList.remove('hidden');
+        }
+
+        function closeApiModal() {
+            dom.apiModal.classList.add('hidden');
+        }
+
+        function saveApiKey() {
+            const key = dom.apiInput.value.trim();
+            if (key) {
+                appState.apiKey = key;
+                dom.apiKeyStatus.textContent = "API Key saved successfully!";
+                dom.apiKeyStatus.classList.remove('hidden', 'text-red-600');
+                dom.apiKeyStatus.classList.add('text-green-600');
+                setTimeout(() => {
+                    closeApiModal();
+                }, 1000);
+            } else {
+                appState.apiKey = null;
+                dom.apiKeyStatus.textContent = "API Key removed.";
+                dom.apiKeyStatus.classList.remove('hidden', 'text-green-600');
+                dom.apiKeyStatus.classList.add('text-red-600');
+            }
+        }
+
+        function showNotification(title, message) {
+            dom.notificationTitle.textContent = title;
+            dom.notificationMessage.textContent = message;
+            dom.notificationModal.classList.remove('hidden');
+        }
+
+        function closeNotificationModal() {
+            dom.notificationModal.classList.add('hidden');
+        }
+
+        function loadLesson(moduleIdx, lessonIdx) {
+            appState.currentModuleIndex = moduleIdx;
+            appState.currentLessonIndex = lessonIdx;
+            
+            const module = curriculum[moduleIdx];
+            const lesson = module.lessons[lessonIdx];
+
+            // Reset UI
+            dom.narrativeBox.classList.add('hidden');
+            dom.learnContent.classList.add('hidden');
+            dom.challengeBox.classList.add('hidden');
+            dom.consoleWrapper.classList.add('hidden');
+            dom.nextLessonButton.classList.add('hidden');
+            dom.consoleInput.value = '';
+            dom.consoleOutput.innerHTML = '';
+            dom.dataView.innerHTML = '';
+            dom.dataTitle.innerHTML = '';
+            dom.hintContent.innerHTML = '';
+            dom.hintContent.classList.add('hidden');
+            dom.askHintButton.classList.add('hidden');
+            dom.outputExplanation.innerHTML = '';
+            dom.outputExplanation.classList.add('hidden');
+            dom.explainOutputButton.classList.add('hidden');
+            dom.tabPanels.data.classList.add('hidden');
+            dom.tabPanels.hints.classList.add('hidden');
+            // Show default tab
+            dom.tabs.querySelector('[data-tab="output"]').click();
+
+
+            // Set headers
+            dom.lessonTitle.textContent = lesson.title;
+            dom.lessonModule.textContent = module.title;
+            
+            // Render lesson type
+            if (lesson.type === 'narrative') {
+                dom.narrativeContent.innerHTML = lesson.content;
+                dom.narrativeBox.classList.remove('hidden');
+                // Auto-complete narrative lessons
+                completeLesson();
+            } else if (lesson.type === 'learn') {
+                dom.learnContent.innerHTML = lesson.content;
+                dom.learnContent.classList.remove('hidden');
+                // Auto-complete learning lessons
+                completeLesson();
+            } else if (lesson.type === 'challenge') {
+                dom.challengePrompt.innerHTML = lesson.prompt;
+                dom.challengeBox.classList.remove('hidden');
+                dom.consoleWrapper.classList.remove('hidden');
+                // dom.hintContent.innerHTML = lesson.hint || 'No hint available for this task.';
+                dom.askHintButton.classList.remove('hidden');
+                dom.tabPanels.hints.classList.remove('hidden');
+            }
+            
+            // Render dataset if it exists
+            if (lesson.dataset) {
+                renderDataView(lesson.dataset, lesson.dataTitle || 'data');
+                dom.tabPanels.data.classList.remove('hidden');
+            }
+
+            // Highlight active lesson in nav
+            renderModuleNav();
+        }
+
+        function handleRunCode() {
+            const userInput = dom.consoleInput.value.trim();
+            if (!userInput) return;
+
+            const lesson = curriculum[appState.currentModuleIndex].lessons[appState.currentLessonIndex];
+            if (lesson.type !== 'challenge') return;
+
+            // Simple check: does the user's code match any of the correct answers?
+            // A more complex sim would use regex or AST parsing.
+            const isCorrect = lesson.correctCode.some(code => {
+                // Normalize by removing semicolons and extra spaces
+                const cleanUser = userInput.replace(/;/g, '').replace(/\s+/g, ' ');
+                const cleanAnswer = code.replace(/;/g, '').replace(/\s+/g, ' ');
+                return cleanUser === cleanAnswer;
+            });
+            
+            dom.consoleOutput.classList.remove('error', 'success');
+            
+            if (isCorrect) {
+                dom.consoleOutput.innerHTML = lesson.fakeOutput;
+                dom.consoleOutput.classList.add('success');
+                completeLesson();
+            } else {
+                dom.consoleOutput.innerHTML = lesson.fakeError;
+                dom.consoleOutput.classList.add('error');
+            }
+            // Show explain button regardless of success or error
+            dom.explainOutputButton.classList.remove('hidden');
+            dom.outputExplanation.classList.add('hidden');
+            dom.outputExplanation.innerHTML = '';
+        }
+        
+        function completeLesson() {
+            const lesson = curriculum[appState.currentModuleIndex].lessons[appState.currentLessonIndex];
+            
+            // Only add XP once
+            if (!appState.completedLessons.has(lesson.id)) {
+                appState.completedLessons.add(lesson.id);
+                addXP(lesson.xp);
+            }
+            
+            // Show next button
+            dom.nextLessonButton.classList.remove('hidden');
+        }
+
+        function handleNextLesson() {
+            let { currentModuleIndex, currentLessonIndex } = appState;
+            
+            currentLessonIndex++;
+            if (currentLessonIndex >= curriculum[currentModuleIndex].lessons.length) {
+                // End of module, move to next
+                currentModuleIndex++;
+                currentLessonIndex = 0;
+            }
+            
+            if (currentModuleIndex >= curriculum.length) {
+                // End of curriculum
+                showNotification("Congratulations!", "You've completed the entire EpiSim-R curriculum!");
+                return;
+            }
+            
+            // Check if next module is unlocked
+            if (appState.userXP < curriculum[currentModuleIndex].minXP) {
+                showNotification("Module Locked", "You haven't unlocked this module yet. Keep earning XP!");
+                return;
+            }
+
+            // Hide AI features on lesson change
+            dom.explainOutputButton.classList.add('hidden');
+            dom.outputExplanation.classList.add('hidden');
+            dom.hintContent.classList.add('hidden');
+
+            loadLesson(currentModuleIndex, currentLessonIndex);
+        }
+
+        function addXP(amount) {
+            appState.userXP += amount;
+            
+            // Check for level up
+            if (appState.userXP >= appState.xpToNextLevel) {
+                appState.userLevel++;
+                appState.userXP -= appState.xpToNextLevel;
+                appState.xpToNextLevel = Math.floor(appState.xpToNextLevel * 1.5); // Increase XP for next level
+                // Show level up notification (simple for now)
+                let levelUpMsg = `\n<span class="text-purple-400 font-bold">LEVEL UP! You are now Level ${appState.userLevel}!</span>`;
+                dom.consoleOutput.innerHTML = (dom.consoleOutput.innerHTML || '') + levelUpMsg;
+            }
+            
+            renderProfile();
+        }
+
+        // --- RENDER FUNCTIONS ---
+        
+        function renderProfile() {
+            dom.userNameDisplay.textContent = appState.userName;
+            dom.userLevelDisplay.textContent = `Level ${appState.userLevel}`;
+            dom.userXpDisplay.textContent = `${appState.userXP} / ${appState.xpToNextLevel} XP`;
+            const xpPercent = (appState.userXP / appState.xpToNextLevel) * 100;
+            dom.xpBar.style.width = `${xpPercent}%`;
+        }
+        
+        function renderModuleNav() {
+            dom.moduleNavList.innerHTML = '';
+            
+            curriculum.forEach((module, moduleIdx) => {
+                const isUnlocked = appState.userXP >= module.minXP;
+                const isModuleActive = appState.currentModuleIndex === moduleIdx;
+
+                const moduleItem = document.createElement('li');
+                
+                const moduleTitle = document.createElement('h5');
+                moduleTitle.className = `text-lg font-semibold p-2 rounded-lg ${isModuleActive ? 'text-blue-700 bg-blue-100' : 'text-gray-700'} ${isUnlocked ? 'cursor-pointer' : 'text-gray-400'}`;
+                moduleTitle.textContent = module.title;
+                
+                if (!isUnlocked) {
+                    moduleTitle.innerHTML += ` <span class="text-xs font-medium">(LOCKED - ${module.minXP} XP)</span>`;
+                } else {
+                    // Only make title clickable if first lesson is loadable
+                    moduleTitle.onclick = () => loadLesson(moduleIdx, 0);
+                }
+                
+                moduleItem.appendChild(moduleTitle);
+                
+                // If module is active or unlocked, show lessons
+                if (isUnlocked) {
+                    const lessonList = document.createElement('ul');
+                    lessonList.className = 'pl-4 mt-1 space-y-1 border-l-2 border-gray-200 ml-2';
+                    
+                    module.lessons.forEach((lesson, lessonIdx) => {
+                        const isLessonActive = isModuleActive && appState.currentLessonIndex === lessonIdx;
+                        const isCompleted = appState.completedLessons.has(lesson.id);
+
+                        const lessonItem = document.createElement('li');
+                        const lessonLink = document.createElement('a');
+                        lessonLink.href = '#';
+                        lessonLink.textContent = lesson.title;
+                        lessonLink.className = `block p-2 rounded-md text-sm ${isLessonActive ? 'bg-gray-200 font-medium text-gray-900' : 'text-gray-600 hover:bg-gray-100'}`;
+                        
+                        if (isCompleted) {
+                            lessonLink.innerHTML = `&#10003; ${lesson.title}`; // Checkmark
+                            lessonLink.classList.add('text-green-700');
+                        }
+
+                        lessonLink.onclick = (e) => {
+                            e.preventDefault();
+                            loadLesson(moduleIdx, lessonIdx);
+                        };
+                        
+                        lessonItem.appendChild(lessonLink);
+                        lessonList.appendChild(lessonItem);
+                    });
+                    
+                    if (isModuleActive) {
+                         moduleItem.appendChild(lessonList);
+                    }
+                }
+                
+                dom.moduleNavList.appendChild(moduleItem);
+            });
+        }
+        
+        function renderDataView(data, title) {
+            dom.dataTitle.textContent = title;
+            
+            if (!data || data.length === 0) {
+                dom.dataView.innerHTML = '<p class="text-gray-500">No data to display.</p>';
+                return;
+            }
+
+            const table = document.createElement('table');
+            table.className = 'data-table';
+            
+            // Create header
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            const headers = Object.keys(data[0]);
+            headers.forEach(header => {
+                const th = document.createElement('th');
+                th.textContent = header;
+                headerRow.appendChild(th);
+            });
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+            
+            // Create body
+            const tbody = document.createElement('tbody');
+            data.forEach(row => {
+                const tr = document.createElement('tr');
+                headers.forEach(header => {
+                    const td = document.createElement('td');
+                    td.textContent = row[header];
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            
+            dom.dataView.innerHTML = '';
+            dom.dataView.appendChild(table);
+        }
+
+        // --- GEMINI API FUNCTIONS ---
+
+        function showLoading(element, message = "Thinking...") {
+            element.classList.remove('hidden');
+            element.innerHTML = `
+                <div class="flex items-center space-x-2">
+                    <div class="spinner"></div>
+                    <span class="text-gray-600">${message}</span>
+                </div>`;
+        }
+        
+        function showError(element, message) {
+            element.classList.remove('hidden');
+            element.innerHTML = `<p class="text-red-600 font-medium">${message}</p>`;
+        }
+
+        function showResult(element, htmlContent) {
+            element.classList.remove('hidden');
+            element.innerHTML = htmlContent;
+        }
+
+        async function handleAskForHint() {
+            if (appState.isApiCallLoading) return;
+            if (!appState.apiKey) {
+                showError(dom.hintContent, 'Please set your Gemini API Key in the Settings (gear icon) to use this feature.');
+                return;
+            }
+
+            const lesson = curriculum[appState.currentModuleIndex].lessons[appState.currentLessonIndex];
+            const userCode = dom.consoleInput.value.trim();
+
+            const systemPrompt = `You are a friendly and encouraging senior epidemiologist. A junior analyst is stuck on an R coding challenge.
+Do NOT give them the direct answer (the code).
+Instead, provide a conceptual hint, ask a guiding question, or point them to the right R function to think about.
+The user's goal is to: ${lesson.prompt}`;
+            
+            const userQuery = `I'm stuck on this challenge. My current code is: \n\`\`\`R\n${userCode}\n\`\`\`\n\nCan you give me a hint?`;
+
+            await callGeminiAPI(systemPrompt, userQuery, dom.hintContent);
+        }
+
+        async function handleExplainOutput() {
+            if (appState.isApiCallLoading) return;
+            if (!appState.apiKey) {
+                showError(dom.outputExplanation, 'Please set your Gemini API Key in the Settings (gear icon) to use this feature.');
+                return;
+            }
+            
+            const userCode = dom.consoleInput.value.trim();
+            const output = dom.consoleOutput.innerText;
+
+            const systemPrompt = `You are an R and Epidemiology expert. A student has just run an R command and got the following output.
+Explain what this output means in a simple, one-paragraph summary.
+If it's an error, explain what the error means.
+If it's data output (like a table or summary), explain how to interpret it from an epidemiological perspective. Be concise and clear.`;
+
+            const userQuery = `My command was: \n\`\`\`R\n${userCode}\n\`\`\`\n\nAnd the output was: \n\`\`\`\n${output}\n\`\`\`\n\nWhat does this output mean?`;
+
+            await callGeminiAPI(systemPrompt, userQuery, dom.outputExplanation);
+        }
+
+        /**
+         * Calls the Gemini API with exponential backoff.
+         * @param {string} systemPrompt - The system instruction for the model.
+         * @param {string} userQuery - The user's prompt.
+         * @param {HTMLElement} targetElement - The DOM element to show loading/results in.
+         */
+        async function callGeminiAPI(systemPrompt, userQuery, targetElement) {
+            appState.isApiCallLoading = true;
+            showLoading(targetElement, "Asking Gemini...");
+
+            const apiKey = appState.apiKey;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            let retries = 0;
+            const maxRetries = 5;
+            let delay = 1000;
+
+            while (retries < maxRetries) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429) { // Throttling
+                        throw new Error('Rate limit exceeded. Retrying...');
+                    }
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(`API Error: ${errorData.error?.message || response.statusText}`);
+                    }
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        // Success
+                        // Simple markdown-to-HTML
+                        let html = candidate.content.parts[0].text
+                            .replace(/```R\n([\s\S]*?)\n```/g, '<pre class="bg-gray-200 p-2 rounded"><code>$1</code></pre>')
+                            .replace(/`([^`]+)`/g, '<code>$1</code>')
+                            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                            .replace(/\n/g, '<br>');
+
+                        showResult(targetElement, html);
+                        appState.isApiCallLoading = false;
+                        return;
+                    } else {
+                        throw new Error("Invalid response structure from API.");
+                    }
+
+                } catch (error) {
+                    console.error("Gemini API call failed:", error.message);
+                    if (error.message.includes('Retrying')) {
+                        retries++;
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2; // Exponential backoff
+                    } else {
+                        // Final error
+                        showError(targetElement, `Error: ${error.message}. Check your API key or console for details.`);
+                        appState.isApiCallLoading = false;
+                        return;
+                    }
+                }
+            }
+            
+            // If loop finishes (max retries exceeded)
+            showError(targetElement, 'Failed to connect to Gemini API after multiple attempts. Please try again later.');
+            appState.isApiCallLoading = false;
+        }
+
+        // --- START ---
+        init();
+
+    </script>
+</body>
+</html>
